@@ -1,0 +1,1619 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI五子棋游戏</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.16.3/ort.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 30px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        }
+
+        .game-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .game-board {
+            position: relative;
+            width: 550px;
+            height: 550px;
+            background: #deb887;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            cursor: crosshair;
+            margin: 20px 0;
+        }
+
+        .grid-lines {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+        }
+
+        .grid-line {
+            position: absolute;
+            background: #8b4513;
+        }
+
+        .grid-line.horizontal {
+            width: 100%;
+            height: 1px;
+        }
+
+        .grid-line.vertical {
+            height: 100%;
+            width: 1px;
+        }
+
+        .pieces {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+        }
+
+        .piece {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+            transition: all 0.3s ease;
+            animation: placepiece 0.3s ease-out;
+        }
+
+        @keyframes placepiece {
+            0% { transform: translate(-50%, -50%) scale(0); }
+            50% { transform: translate(-50%, -50%) scale(1.2); }
+            100% { transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .piece.black {
+            background: radial-gradient(circle at 30% 30%, #555, #000);
+            border: 2px solid #333;
+        }
+
+        .piece.white {
+            background: radial-gradient(circle at 30% 30%, #fff, #ddd);
+            border: 2px solid #999;
+        }
+
+        .piece.last-move {
+            box-shadow: 0 0 0 3px #ff4444, 0 3px 10px rgba(0,0,0,0.3);
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            margin-top: 20px;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 25px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: linear-gradient(45deg, #f093fb, #f5576c);
+            color: white;
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(240, 147, 251, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .info-panel {
+            background: #f8f9fa;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.05);
+        }
+
+        .status {
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            text-align: center;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .game-info {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .info-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #eee;
+        }
+
+        .info-item:last-child {
+            margin-bottom: 0;
+            border-bottom: none;
+        }
+
+        .info-label {
+            font-weight: 600;
+            color: #555;
+        }
+
+        .info-value {
+            font-weight: 700;
+            color: #333;
+        }
+
+        .ai-config {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .config-title {
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 15px;
+            color: #333;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 5px;
+        }
+
+        .radio-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .radio-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .radio-item input[type="radio"] {
+            margin: 0;
+        }
+
+        .simulation-control {
+            margin-top: 15px;
+            opacity: 0;
+            max-height: 0;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .simulation-control.show {
+            opacity: 1;
+            max-height: 100px;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .slider {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: #ddd;
+            outline: none;
+            appearance: none;
+        }
+
+        .slider::-webkit-slider-thumb {
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #667eea;
+            cursor: pointer;
+        }
+
+        .move-history {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .move-item {
+            padding: 8px 12px;
+            margin: 5px 0;
+            border-radius: 5px;
+            background: #f8f9fa;
+            border-left: 4px solid #dee2e6;
+            font-family: 'Courier New', monospace;
+        }
+
+        .move-item.black {
+            border-left-color: #333;
+        }
+
+        .move-item.white {
+            border-left-color: #999;
+        }
+
+        .mcts-progress {
+            background: white;
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            opacity: 0;
+            max-height: 0;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .mcts-progress.show {
+            opacity: 1;
+            max-height: 200px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 20px;
+            background: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            border-radius: 10px;
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .progress-text {
+            text-align: center;
+            font-weight: 600;
+            color: #555;
+        }
+
+        @media (max-width: 1000px) {
+            .container {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+
+            .game-board {
+                width: 90vw;
+                height: 90vw;
+                max-width: 500px;
+                max-height: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="game-area">
+            <div class="game-board" id="gameBoard">
+                <div class="grid-lines" id="gridLines"></div>
+                <div class="pieces" id="pieces"></div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-primary" id="loadModelBtn">加载AI模型</button>
+                <button class="btn btn-secondary" id="newGameBtn" disabled>新游戏</button>
+                <button class="btn btn-secondary" id="aiMoveBtn" disabled>AI走棋</button>
+                <button class="btn btn-secondary" id="hintBtn" disabled>获取提示</button>
+                <button class="btn btn-secondary" id="undoBtn" disabled>撤销</button>
+            </div>
+        </div>
+
+        <div class="info-panel">
+            <div class="status info" id="status">点击"加载AI模型"开始游戏</div>
+
+            <div class="game-info">
+                <div class="info-item">
+                    <span class="info-label">当前玩家:</span>
+                    <span class="info-value" id="currentPlayer">⚫ 黑棋</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">走棋数:</span>
+                    <span class="info-value" id="moveCount">0</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">AI评估值:</span>
+                    <span class="info-value" id="aiEvaluation">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">最佳概率:</span>
+                    <span class="info-value" id="bestProbability">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">访问次数:</span>
+                    <span class="info-value" id="visitCount">--</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">当前模式:</span>
+                    <span class="info-value" id="currentMode">纯神经网络</span>
+                </div>
+            </div>
+
+            <div class="ai-config">
+                <div class="config-title">AI 配置</div>
+                <div class="radio-group">
+                    <label class="radio-item">
+                        <input type="radio" name="aiMode" value="neural">
+                        <span>纯神经网络 (快速)</span>
+                    </label>
+                    <label class="radio-item">
+                        <input type="radio" name="aiMode" value="alphazero" checked>
+                        <span>AlphaZero MCTS (强力)</span>
+                    </label>
+                </div>
+
+                <div class="simulation-control" id="simulationControl">
+                    <label>MCTS 模拟次数:</label>
+                    <div class="slider-container">
+                        <input type="range" class="slider" id="simulationSlider"
+                               min="50" max="1000" step="50" value="400">
+                        <span id="simulationValue">400</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="move-history">
+                <div class="config-title">走棋记录</div>
+                <div id="moveHistory">暂无走棋记录</div>
+            </div>
+
+            <div class="mcts-progress" id="mctsProgress">
+                <div class="config-title">MCTS 搜索进度</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill"></div>
+                </div>
+                <div class="progress-text" id="progressText">0 / 400</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Board 类 - 基于Python实现的棋盘逻辑
+        class Board {
+            constructor(width = 11, height = 11, nInRow = 5) {
+                this.width = width;
+                this.height = height;
+                this.states = {}; // key: move (location), value: player
+                this.nInRow = nInRow;
+                this.players = [1, 2];
+                this.featurePlanes = 8;
+
+                this.availables = [];
+                this.currentPlayer = 1;
+                this.lastMove = -1;
+                this.statesSequence = [];
+
+                this.initBoard();
+            }
+
+            initBoard(startPlayer = 0) {
+                if (this.width < this.nInRow || this.height < this.nInRow) {
+                    throw new Error(`board width and height can not be less than ${this.nInRow}`);
+                }
+
+                this.currentPlayer = this.players[startPlayer];
+                this.availables = Array.from({ length: this.width * this.height }, (_, i) => i);
+                this.states = {};
+                this.lastMove = -1;
+                this.statesSequence = Array(this.featurePlanes).fill([-1, -1]);
+            }
+
+            moveToLocation(move) {
+                const h = Math.floor(move / this.width);
+                const w = move % this.width;
+                return [h, w];
+            }
+
+            locationToMove(location) {
+                if (location.length !== 2) return -1;
+                const [h, w] = location;
+                const move = h * this.width + w;
+                if (move < 0 || move >= this.width * this.height) return -1;
+                return move;
+            }
+
+            currentState() {
+                // 构建特征平面 (featurePlanes+1) x width x height
+                const squareState = Array(this.featurePlanes + 1).fill().map(() =>
+                    Array(this.width).fill().map(() => Array(this.height).fill(0))
+                );
+
+                if (Object.keys(this.states).length > 0) {
+                    const moves = Object.keys(this.states).map(Number);
+                    const players = Object.values(this.states);
+
+                    const moveCurr = moves.filter((move, idx) => players[idx] === this.currentPlayer);
+                    const moveOppo = moves.filter((move, idx) => players[idx] !== this.currentPlayer);
+
+                    // 构建二进制特征平面
+                    for (let i = 0; i < this.featurePlanes; i++) {
+                        if (i % 2 === 0) {
+                            // 对手棋子
+                            moveOppo.forEach(move => {
+                                const h = Math.floor(move / this.width);
+                                const w = move % this.width;
+                                squareState[i][h][w] = 1.0;
+                            });
+                        } else {
+                            // 当前玩家棋子
+                            moveCurr.forEach(move => {
+                                const h = Math.floor(move / this.width);
+                                const w = move % this.width;
+                                squareState[i][h][w] = 1.0;
+                            });
+                        }
+                    }
+
+                    // 根据历史序列删除一些移动来构建历史特征
+                    for (let i = 0; i < this.statesSequence.length - 2; i += 2) {
+                        for (let j = i + 2; j < this.statesSequence.length; j += 2) {
+                            if (this.statesSequence[i][0] !== -1) {
+                                const move = this.statesSequence[i][0];
+                                const h = Math.floor(move / this.width);
+                                const w = move % this.width;
+                                squareState[j][h][w] = 0.0;
+                            }
+                        }
+                    }
+
+                    for (let i = 1; i < this.statesSequence.length - 2; i += 2) {
+                        for (let j = i + 2; j < this.statesSequence.length; j += 2) {
+                            if (this.statesSequence[i][0] !== -1) {
+                                const move = this.statesSequence[i][0];
+                                const h = Math.floor(move / this.width);
+                                const w = move % this.width;
+                                squareState[j][h][w] = 0.0;
+                            }
+                        }
+                    }
+                }
+
+                // 颜色特征平面
+                if (Object.keys(this.states).length % 2 === 0) {
+                    for (let h = 0; h < this.width; h++) {
+                        for (let w = 0; w < this.height; w++) {
+                            squareState[this.featurePlanes][h][w] = 1.0;
+                        }
+                    }
+                }
+
+                // 翻转棋盘坐标
+                return squareState.map(plane => plane.slice().reverse());
+            }
+
+            doMove(move) {
+                this.states[move] = this.currentPlayer;
+                this.statesSequence.unshift([move, this.currentPlayer]);
+                if (this.statesSequence.length > this.featurePlanes) {
+                    this.statesSequence.pop();
+                }
+
+                const index = this.availables.indexOf(move);
+                if (index > -1) {
+                    this.availables.splice(index, 1);
+                }
+
+                this.currentPlayer = this.currentPlayer === this.players[0] ? this.players[1] : this.players[0];
+                this.lastMove = move;
+            }
+
+            hasAWinner() {
+                const moved = Array.from({ length: this.width * this.height }, (_, i) => i)
+                    .filter(i => !this.availables.includes(i));
+
+                if (moved.length < this.nInRow + 2) {
+                    return [false, -1];
+                }
+
+                for (const m of moved) {
+                    const h = Math.floor(m / this.width);
+                    const w = m % this.width;
+                    const player = this.states[m];
+
+                    // 检查水平方向
+                    if (w <= this.width - this.nInRow) {
+                        const line = Array(this.nInRow).fill().map((_, i) => this.states[m + i] || -1);
+                        if (new Set(line).size === 1 && line[0] !== -1) {
+                            return [true, player];
+                        }
+                    }
+
+                    // 检查垂直方向
+                    if (h <= this.height - this.nInRow) {
+                        const line = Array(this.nInRow).fill().map((_, i) => this.states[m + i * this.width] || -1);
+                        if (new Set(line).size === 1 && line[0] !== -1) {
+                            return [true, player];
+                        }
+                    }
+
+                    // 检查右上对角线
+                    if (w <= this.width - this.nInRow && h <= this.height - this.nInRow) {
+                        const line = Array(this.nInRow).fill().map((_, i) => this.states[m + i * (this.width + 1)] || -1);
+                        if (new Set(line).size === 1 && line[0] !== -1) {
+                            return [true, player];
+                        }
+                    }
+
+                    // 检查左上对角线
+                    if (w >= this.nInRow - 1 && h <= this.height - this.nInRow) {
+                        const line = Array(this.nInRow).fill().map((_, i) => this.states[m + i * (this.width - 1)] || -1);
+                        if (new Set(line).size === 1 && line[0] !== -1) {
+                            return [true, player];
+                        }
+                    }
+                }
+
+                return [false, -1];
+            }
+
+            gameEnd() {
+                const [end, winner] = this.hasAWinner();
+                if (end) {
+                    return [true, winner];
+                } else if (this.availables.length === 0) {
+                    return [true, -1]; // 平局
+                }
+                return [false, -1];
+            }
+
+            getCurrentPlayer() {
+                return this.currentPlayer;
+            }
+        }
+
+        // GameState 类 - 适配新的 Board
+        class GameState {
+            constructor(board) {
+                this.board = new Board(board.width, board.height, board.nInRow);
+                // 复制状态
+                this.board.states = { ...board.states };
+                this.board.availables = [...board.availables];
+                this.board.currentPlayer = board.currentPlayer;
+                this.board.lastMove = board.lastMove;
+                this.board.statesSequence = [...board.statesSequence];
+            }
+
+            clone() {
+                return new GameState(this.board);
+            }
+
+            getLegalMoves() {
+                return [...this.board.availables];
+            }
+
+            makeMove(move) {
+                if (move === -1) return this;
+
+                if (!this.board.availables.includes(move)) {
+                    const [h, w] = this.board.moveToLocation(move);
+                    throw new Error(`Invalid move: position (${h}, ${w}) already occupied`);
+                }
+
+                const newState = this.clone();
+                newState.board.doMove(move);
+                return newState;
+            }
+
+            isGameEnd() {
+                const [end] = this.board.gameEnd();
+                return end;
+            }
+
+            getWinner() {
+                const [end, winner] = this.board.gameEnd();
+                if (end && winner !== -1) {
+                    return winner;
+                }
+                return 0; // 平局或游戏未结束
+            }
+        }
+
+        // MCTS树节点
+        class MCTSNode {
+            constructor(state, parent = null, actionTaken = null, priorP = 0, cPuct = 1) {
+                this.state = state;
+                this.parent = parent;
+                this.actionTaken = actionTaken;
+
+                this.children = [];
+                this.expandable_moves = state.getLegalMoves();
+
+                this.visits = 0;
+                this.valueSum = 0;
+                this.priorP = priorP;
+                this.cPuct = cPuct;
+            }
+
+            isFullyExpanded() {
+                return this.expandable_moves.length === 0;
+            }
+
+            select() {
+                let bestChild = null;
+                let bestValue = -Infinity;
+
+                for (const child of this.children) {
+                    const ucbValue = this.getUCB(child);
+                    if (ucbValue > bestValue) {
+                        bestValue = ucbValue;
+                        bestChild = child;
+                    }
+                }
+
+                return bestChild;
+            }
+
+            getUCB(child) {
+                if (child.visits === 0) {
+                    return Infinity;
+                }
+
+                const qValue = 1 - ((child.valueSum / child.visits) + 1) / 2;
+                return qValue + this.cPuct * child.priorP * Math.sqrt(this.visits) / (1 + child.visits);
+            }
+
+            expand(model) {
+                if (this.expandable_moves.length === 0) return null;
+
+                const action = this.expandable_moves.pop();
+                let childState;
+                try {
+                    childState = this.state.makeMove(action);
+                } catch (error) {
+                    console.warn(`跳过非法动作 ${action}: ${error.message}`);
+                    return this.expand(model); // 递归尝试下一个动作
+                }
+
+                const child = new MCTSNode(childState, this, action, 0, this.cPuct);
+                this.children.push(child);
+                return child;
+            }
+
+            backpropagate(value) {
+                this.visits++;
+                this.valueSum += value;
+
+                if (this.parent) {
+                    this.parent.backpropagate(-value);
+                }
+            }
+        }
+
+        // AlphaZero MCTS 实现
+        class AlphaZeroMCTS {
+            constructor(model, cPuct = 1, numSimulations = 400) {
+                this.model = model;
+                this.cPuct = cPuct;
+                this.numSimulations = numSimulations;
+                this.root = null;
+            }
+
+            async search(initialState) {
+                this.root = new MCTSNode(initialState, null, null, 0, this.cPuct);
+
+                // 进行指定次数的MCTS模拟
+                for (let i = 0; i < this.numSimulations; i++) {
+                    await this._playout(this.root);
+
+                    // 更新进度条
+                    if (i % 10 === 0) {
+                        this.updateProgress(i + 1);
+                    }
+                }
+
+                this.updateProgress(this.numSimulations);
+                return this.getMoveVisits(this.root);
+            }
+
+            async _playout(node) {
+                // 如果游戏结束，直接返回结果
+                if (node.state.isGameEnd()) {
+                    const winner = node.state.getWinner();
+                    let value;
+                    if (winner === 0) {
+                        value = 0; // 平局
+                    } else {
+                        value = winner === node.state.board.currentPlayer ? 1 : -1;
+                    }
+                    node.backpropagate(value);
+                    return;
+                }
+
+                // 如果节点没有完全扩展，扩展一个新子节点
+                if (!node.isFullyExpanded()) {
+                    const childNode = node.expand(this.model);
+                    if (!childNode) return; // 如果扩展失败，返回
+
+                    // 获取神经网络评估
+                    try {
+                        const prediction = await this.model.predictFromBoard(childNode.state.board);
+
+                        // 设置子节点的先验概率
+                        const legalMoves = childNode.state.getLegalMoves();
+                        for (const child of node.children) {
+                            if (legalMoves.includes(child.actionTaken)) {
+                                child.priorP = Math.exp(prediction.policy[child.actionTaken]) || 0.01;
+                            }
+                        }
+
+                        childNode.backpropagate(prediction.value);
+                    } catch (error) {
+                        console.warn('神经网络预测失败:', error);
+                        childNode.backpropagate(0);
+                    }
+                    return;
+                }
+
+                // 选择最佳子节点继续搜索
+                const bestChild = node.select();
+                if (bestChild) {
+                    await this._playout(bestChild);
+                }
+            }
+
+            getMoveVisits(rootNode) {
+                const visits = new Array(rootNode.state.board.width * rootNode.state.board.height).fill(0);
+
+                for (const child of rootNode.children) {
+                    if (child.actionTaken !== null) {
+                        visits[child.actionTaken] = child.visits;
+                    }
+                }
+
+                return visits;
+            }
+
+            getTreeStats() {
+                if (!this.root) return { childrenStats: {} };
+
+                const childrenStats = {};
+                for (const child of this.root.children) {
+                    if (child.actionTaken !== null) {
+                        childrenStats[child.actionTaken] = {
+                            visits: child.visits,
+                            qValue: child.visits > 0 ? child.valueSum / child.visits : 0,
+                            priorP: child.priorP
+                        };
+                    }
+                }
+
+                return { childrenStats };
+            }
+
+            updateProgress(simulations) {
+                const progressFill = document.getElementById('progressFill');
+                const progressText = document.getElementById('progressText');
+
+                if (progressFill && progressText) {
+                    const percentage = (simulations / this.numSimulations) * 100;
+                    progressFill.style.width = `${percentage}%`;
+                    progressText.textContent = `${simulations} / ${this.numSimulations}`;
+                }
+            }
+        }
+
+        // AlphaZero 玩家
+        class AlphaZeroPlayer {
+            constructor(neuralNet, cPuct = 5.0, nPlayout = 400, isSelfplay = false, firstNMoves = 12) {
+                this.neuralNet = neuralNet;
+                this.cPuct = cPuct;
+                this.nPlayout = nPlayout;
+                this.isSelfplay = isSelfplay;
+                this.firstNMoves = firstNMoves;
+                this.mcts = new AlphaZeroMCTS(neuralNet, cPuct, nPlayout);
+            }
+
+            setSearchParams(nPlayout) {
+                this.nPlayout = nPlayout;
+                this.mcts.numSimulations = nPlayout;
+            }
+
+            resetPlayer() {
+                this.mcts = new AlphaZeroMCTS(this.neuralNet, this.cPuct, this.nPlayout);
+            }
+
+            async getAction(gameState, temp = null, returnProb = false, printInfo = false) {
+                const visits = await this.mcts.search(gameState);
+                const sensibleMoves = visits.map((visit, action) => visit > 0 ? action : -1)
+                                          .filter(action => action !== -1);
+
+                if (sensibleMoves.length === 0) {
+                    console.warn("没有找到合理的移动");
+                    return returnProb ? [-1, new Array(visits.length).fill(0)] : -1;
+                }
+
+                // 计算概率分布
+                const sum = visits.reduce((a, b) => a + b, 0);
+                const probs = visits.map(v => sum > 0 ? v / sum : 0);
+
+                if (temp === null || temp === 0) {
+                    // 选择访问次数最多的动作
+                    const maxVisits = Math.max(...visits);
+                    const bestActions = visits.map((visit, idx) => visit === maxVisits ? idx : -1)
+                                            .filter(idx => idx !== -1);
+                    const action = bestActions[Math.floor(Math.random() * bestActions.length)];
+
+                    if (printInfo) {
+                        console.log(`选择动作: ${action}, 访问次数: ${visits[action]}, 概率: ${probs[action].toFixed(3)}`);
+                    }
+
+                    return returnProb ? [action, probs] : action;
+                } else {
+                    // 根据温度采样
+                    const temperedProbs = visits.map(v => Math.pow(v, 1/temp));
+                    const tempSum = temperedProbs.reduce((a, b) => a + b, 0);
+                    const normalizedProbs = temperedProbs.map(p => tempSum > 0 ? p / tempSum : 0);
+
+                    // 轮盘赌选择
+                    const rand = Math.random();
+                    let cumSum = 0;
+                    for (let i = 0; i < normalizedProbs.length; i++) {
+                        cumSum += normalizedProbs[i];
+                        if (rand <= cumSum) {
+                            return returnProb ? [i, probs] : i;
+                        }
+                    }
+
+                    // 回退到最佳动作
+                    const maxVisits = Math.max(...visits);
+                    const action = visits.indexOf(maxVisits);
+                    return returnProb ? [action, probs] : action;
+                }
+            }
+        }
+
+        // 主AI类 - 基于Board类重新实现
+        class GomokuAI {
+            constructor(boardSize = 11) {
+                this.session = null;
+                this.modelLoaded = false;
+                this.boardSize = boardSize;
+                this.planes = 9; // 8个历史特征 + 1个颜色特征
+                this.alphaZeroPlayer = null;
+                this.useAlphaZero = true;
+                this.mctsSimulations = 400;
+            }
+
+            async loadModel(modelPath = './best_policy.onnx') {
+                try {
+                    this.session = await ort.InferenceSession.create(modelPath, {
+                        executionProviders: ['wasm'],
+                        graphOptimizationLevel: 'all'
+                    });
+
+                    this.modelLoaded = true;
+
+                    // 创建AlphaZero玩家
+                    this.alphaZeroPlayer = new AlphaZeroPlayer(
+                        this, // 将自己作为神经网络传递
+                        5.0, // cPuct
+                        this.mctsSimulations, // nPlayout
+                        false, // isSelfplay
+                        12 // firstNMoves
+                    );
+
+                } catch (error) {
+                    throw error;
+                }
+            }
+
+            async predictFromBoard(board) {
+                if (!this.modelLoaded) {
+                    throw new Error('模型尚未加载');
+                }
+
+                try {
+                    const inputData = this.preprocessBoardState(board);
+                    const inputTensor = new ort.Tensor('float32', inputData, [1, this.planes, this.boardSize, this.boardSize]);
+
+                    const feeds = { 'board_state': inputTensor };
+                    const results = await this.session.run(feeds);
+
+                    return {
+                        policy: Array.from(results.policy.data),
+                        value: results.value.data[0]
+                    };
+
+                } catch (error) {
+                    throw error;
+                }
+            }
+
+            async predict(boardMatrix, currentPlayer, lastMove = null) {
+                if (!this.modelLoaded) {
+                    throw new Error('模型尚未加载');
+                }
+
+                try {
+                    // 创建临时Board对象来生成特征
+                    const tempBoard = new Board(this.boardSize, this.boardSize);
+
+                    // 设置当前玩家
+                    tempBoard.currentPlayer = currentPlayer;
+
+                    // 填充状态
+                    for (let i = 0; i < this.boardSize; i++) {
+                        for (let j = 0; j < this.boardSize; j++) {
+                            if (boardMatrix[i][j] !== 0) {
+                                const move = tempBoard.locationToMove([i, j]);
+                                tempBoard.states[move] = boardMatrix[i][j];
+                                const index = tempBoard.availables.indexOf(move);
+                                if (index > -1) {
+                                    tempBoard.availables.splice(index, 1);
+                                }
+                            }
+                        }
+                    }
+
+                    return await this.predictFromBoard(tempBoard);
+
+                } catch (error) {
+                    throw error;
+                }
+            }
+
+            preprocessBoardState(board) {
+                const squareState = board.currentState();
+                const batchSize = 1;
+                const height = this.boardSize;
+                const width = this.boardSize;
+
+                const inputData = new Float32Array(batchSize * this.planes * height * width);
+
+                for (let plane = 0; plane < this.planes; plane++) {
+                    for (let h = 0; h < height; h++) {
+                        for (let w = 0; w < width; w++) {
+                            const inputIndex = plane * height * width + h * width + w;
+                            inputData[inputIndex] = squareState[plane][h][w];
+                        }
+                    }
+                }
+
+                return inputData;
+            }
+
+            async getBestMove(boardMatrix, currentPlayer, lastMove = null) {
+                // 创建Board对象
+                const board = new Board(this.boardSize, this.boardSize);
+                board.currentPlayer = currentPlayer;
+
+                // 填充状态
+                for (let i = 0; i < this.boardSize; i++) {
+                    for (let j = 0; j < this.boardSize; j++) {
+                        if (boardMatrix[i][j] !== 0) {
+                            const move = board.locationToMove([i, j]);
+                            board.states[move] = boardMatrix[i][j];
+                            const index = board.availables.indexOf(move);
+                            if (index > -1) {
+                                board.availables.splice(index, 1);
+                            }
+                        }
+                    }
+                }
+
+                const gameState = new GameState(board);
+
+                if (this.useAlphaZero && this.alphaZeroPlayer) {
+                    // 使用AlphaZero MCTS
+                    try {
+                        const [action, probs] = await this.alphaZeroPlayer.getAction(
+                            gameState,
+                            null, // 自动温度调度
+                            true, // 返回概率
+                            true  // 打印统计信息
+                        );
+
+                        if (action === -1) return null;
+
+                        const [row, col] = board.moveToLocation(action);
+
+                        // 验证动作合法性
+                        if (row < 0 || row >= this.boardSize || col < 0 || col >= this.boardSize ||
+                            boardMatrix[row][col] !== 0) {
+                            console.warn(`AI选择了非法动作: (${row}, ${col}), 切换到神经网络模式`);
+                            return await this.getBestMoveNeural(boardMatrix, currentPlayer, lastMove);
+                        }
+
+                        // 获取统计信息
+                        const stats = this.alphaZeroPlayer.mcts.getTreeStats();
+                        const bestChild = stats.childrenStats[action];
+
+                        return {
+                            row,
+                            col,
+                            action,
+                            probability: probs[action] || 0,
+                            value: bestChild ? bestChild.qValue : 0,
+                            visitCount: bestChild ? bestChild.visits : 0,
+                            method: 'alphazero_mcts'
+                        };
+
+                    } catch (error) {
+                        console.error('AlphaZero MCTS出错:', error);
+                        return await this.getBestMoveNeural(boardMatrix, currentPlayer, lastMove);
+                    }
+
+                } else {
+                    // 使用纯神经网络
+                    return await this.getBestMoveNeural(boardMatrix, currentPlayer, lastMove);
+                }
+            }
+
+            async getBestMoveNeural(boardMatrix, currentPlayer, lastMove = null) {
+                try {
+                    const prediction = await this.predict(boardMatrix, currentPlayer, lastMove);
+                    const legalMoves = this.getLegalMoves(boardMatrix, prediction.policy);
+
+                    if (legalMoves.length === 0) return null;
+
+                    return {
+                        ...legalMoves[0],
+                        value: prediction.value,
+                        method: 'neural_only'
+                    };
+                } catch (error) {
+                    console.error('神经网络预测出错:', error);
+                    throw error;
+                }
+            }
+
+            getLegalMoves(boardMatrix, policyProbs) {
+                const legalMoves = [];
+
+                for (let i = 0; i < this.boardSize; i++) {
+                    for (let j = 0; j < this.boardSize; j++) {
+                        if (boardMatrix[i][j] === 0) {
+                            const actionIndex = i * this.boardSize + j;
+                            legalMoves.push({
+                                row: i,
+                                col: j,
+                                action: actionIndex,
+                                probability: Math.exp(policyProbs[actionIndex])
+                            });
+                        }
+                    }
+                }
+
+                legalMoves.sort((a, b) => b.probability - a.probability);
+                return legalMoves;
+            }
+
+            setMode(useAlphaZero, mctsSimulations = 400) {
+                this.useAlphaZero = useAlphaZero;
+                this.mctsSimulations = mctsSimulations;
+
+                if (this.alphaZeroPlayer) {
+                    this.alphaZeroPlayer.setSearchParams(mctsSimulations);
+                }
+            }
+        }
+
+        // 游戏管理类 - 使用Board逻辑
+        class GomokuGame {
+            constructor(boardSize = 11) {
+                this.boardSize = boardSize;
+                this.board = new Board(boardSize, boardSize);
+                this.gameOver = false;
+                this.winner = null;
+                this.aiPlayer = null;
+                this.isThinking = false;
+
+                this.initializeBoard();
+                this.bindEvents();
+            }
+
+            initializeBoard() {
+                const boardElement = document.getElementById('gameBoard');
+                const gridLines = document.getElementById('gridLines');
+
+                gridLines.innerHTML = '';
+
+                for (let i = 0; i < this.boardSize; i++) {
+                    const line = document.createElement('div');
+                    line.className = 'grid-line horizontal';
+                    line.style.top = `${(i / (this.boardSize - 1)) * 100}%`;
+                    gridLines.appendChild(line);
+                }
+
+                for (let i = 0; i < this.boardSize; i++) {
+                    const line = document.createElement('div');
+                    line.className = 'grid-line vertical';
+                    line.style.left = `${(i / (this.boardSize - 1)) * 100}%`;
+                    gridLines.appendChild(line);
+                }
+            }
+
+            bindEvents() {
+                document.getElementById('gameBoard').addEventListener('click', (e) => {
+                    if (this.gameOver || !this.aiPlayer || this.isThinking) return;
+
+                    const rect = e.currentTarget.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+
+                    const col = Math.round((x / rect.width) * (this.boardSize - 1));
+                    const row = Math.round((y / rect.height) * (this.boardSize - 1));
+
+                    if (row >= 0 && row < this.boardSize && col >= 0 && col < this.boardSize) {
+                        const move = this.board.locationToMove([row, col]);
+                        if (this.board.availables.includes(move)) {
+                            this.makeMove(move);
+                        }
+                    }
+                });
+
+                document.getElementById('loadModelBtn').addEventListener('click', () => {
+                    this.loadAIModel();
+                });
+
+                document.getElementById('newGameBtn').addEventListener('click', () => {
+                    this.newGame();
+                });
+
+                document.getElementById('aiMoveBtn').addEventListener('click', () => {
+                    this.makeAIMove();
+                });
+
+                document.getElementById('undoBtn').addEventListener('click', () => {
+                    this.undoMove();
+                });
+
+                document.getElementById('hintBtn').addEventListener('click', () => {
+                    this.getHint();
+                });
+
+                // AI模式切换
+                document.querySelectorAll('input[name="aiMode"]').forEach(radio => {
+                    radio.addEventListener('change', (e) => {
+                        this.updateAIMode();
+                    });
+                });
+
+                // MCTS模拟次数调整
+                const slider = document.getElementById('simulationSlider');
+                const valueDisplay = document.getElementById('simulationValue');
+
+                slider.addEventListener('input', (e) => {
+                    const value = parseInt(e.target.value);
+                    valueDisplay.textContent = value;
+
+                    if (this.aiPlayer) {
+                        this.aiPlayer.setMode(true, value);
+                    }
+
+                    this.updateModeDisplay();
+                });
+
+                this.updateAIMode();
+            }
+
+            updateAIMode() {
+                const selectedMode = document.querySelector('input[name="aiMode"]:checked').value;
+                const simulationControl = document.getElementById('simulationControl');
+
+                if (selectedMode === 'alphazero') {
+                    simulationControl.classList.add('show');
+                    const simulations = parseInt(document.getElementById('simulationSlider').value);
+
+                    if (this.aiPlayer) {
+                        this.aiPlayer.setMode(true, simulations);
+                    }
+                } else {
+                    simulationControl.classList.remove('show');
+
+                    if (this.aiPlayer) {
+                        this.aiPlayer.setMode(false);
+                    }
+                }
+
+                this.updateModeDisplay();
+            }
+
+            updateModeDisplay() {
+                const selectedMode = document.querySelector('input[name="aiMode"]:checked').value;
+                const modeDisplay = document.getElementById('currentMode');
+
+                if (selectedMode === 'alphazero') {
+                    const simulations = document.getElementById('simulationSlider').value;
+                    modeDisplay.textContent = `AlphaZero MCTS (${simulations}次模拟)`;
+                } else {
+                    modeDisplay.textContent = '纯神经网络';
+                }
+            }
+
+            async loadAIModel() {
+                const button = document.getElementById('loadModelBtn');
+                const status = document.getElementById('status');
+
+                button.disabled = true;
+                button.textContent = '加载中...';
+                status.className = 'status info';
+                status.textContent = '正在加载AI模型，请稍候...';
+
+                try {
+                    this.aiPlayer = new GomokuAI(this.boardSize);
+                    await this.aiPlayer.loadModel('./best_policy.onnx');
+
+                    this.updateAIMode(); // 设置初始模式
+
+                    button.textContent = '模型已加载';
+                    status.className = 'status success';
+                    status.textContent = 'AI模型加载成功！你是黑棋(Player 1)先手，点击棋盘开始游戏。';
+
+                    document.getElementById('newGameBtn').disabled = false;
+                    document.getElementById('aiMoveBtn').disabled = false;
+                    document.getElementById('hintBtn').disabled = false;
+
+                } catch (error) {
+                    console.error('加载模型失败:', error);
+                    button.disabled = false;
+                    button.textContent = '重新加载';
+                    status.className = 'status error';
+                    status.textContent = `模型加载失败: ${error.message}`;
+                }
+            }
+
+            makeMove(move) {
+                if (!this.board.availables.includes(move) || this.gameOver || this.isThinking) {
+                    return false;
+                }
+
+                this.board.doMove(move);
+                this.renderBoard();
+                this.updateGameInfo();
+
+                const [end, winner] = this.board.gameEnd();
+                if (end) {
+                    this.gameOver = true;
+                    this.winner = winner;
+                    this.showGameResult();
+                    return true;
+                }
+
+                this.updateGameInfo();
+                return true;
+            }
+
+            getBoardMatrix() {
+                const matrix = Array(this.boardSize).fill().map(() => Array(this.boardSize).fill(0));
+
+                for (const [move, player] of Object.entries(this.board.states)) {
+                    const [row, col] = this.board.moveToLocation(parseInt(move));
+                    matrix[row][col] = player;
+                }
+
+                return matrix;
+            }
+
+            async makeAIMove() {
+                if (!this.aiPlayer || this.gameOver || this.isThinking) return;
+
+                this.isThinking = true;
+                const progress = document.getElementById('mctsProgress');
+                const button = document.getElementById('aiMoveBtn');
+                const selectedMode = document.querySelector('input[name="aiMode"]:checked').value;
+
+                button.disabled = true;
+                button.textContent = '思考中...';
+
+                if (selectedMode === 'alphazero') {
+                    progress.classList.add('show');
+                    document.getElementById('progressFill').style.width = '0%';
+                    document.getElementById('progressText').textContent = '0 / 400';
+                }
+
+                try {
+                    const boardMatrix = this.getBoardMatrix();
+                    const bestMove = await this.aiPlayer.getBestMove(
+                        boardMatrix,
+                        this.board.currentPlayer,
+                        this.board.lastMove
+                    );
+                    this.isThinking = false;
+                    if (bestMove) {
+                        const move = this.board.locationToMove([bestMove.row, bestMove.col]);
+
+                        // 验证动作合法性
+                        if (this.board.availables.includes(move)) {
+                            this.makeMove(move);
+
+                            // 更新UI显示
+                            document.getElementById('aiEvaluation').textContent =
+                                bestMove.value > 0 ? `+${bestMove.value.toFixed(3)}` : bestMove.value.toFixed(3);
+                            document.getElementById('bestProbability').textContent =
+                                `${(bestMove.probability * 100).toFixed(1)}%`;
+                            document.getElementById('visitCount').textContent =
+                                bestMove.visitCount ? bestMove.visitCount.toString() : '--';
+                        } else {
+                            throw new Error(`AI返回了非法动作: (${bestMove.row}, ${bestMove.col})`);
+                        }
+                    } else {
+                        throw new Error('AI没有找到可行的动作');
+                    }
+
+                } catch (error) {
+                    console.error('AI走棋失败:', error);
+                    document.getElementById('status').className = 'status error';
+                    document.getElementById('status').textContent = `AI走棋失败: ${error.message}`;
+
+                } finally {
+                    this.isThinking = false;
+                    button.disabled = false;
+                    button.textContent = 'AI走棋';
+                    progress.classList.remove('show');
+                }
+            }
+
+            async getHint() {
+                if (!this.aiPlayer || this.gameOver || this.isThinking) return;
+
+                this.isThinking = true;
+                const selectedMode = document.querySelector('input[name="aiMode"]:checked').value;
+                const progress = document.getElementById('mctsProgress');
+                const button = document.getElementById('hintBtn');
+
+                button.disabled = true;
+                button.textContent = '分析中...';
+
+                if (selectedMode === 'alphazero') {
+                    progress.classList.add('show');
+                }
+
+                try {
+                    const boardMatrix = this.getBoardMatrix();
+                    const bestMove = await this.aiPlayer.getBestMove(
+                        boardMatrix,
+                        this.board.currentPlayer,
+                        this.board.lastMove
+                    );
+
+                    if (bestMove) {
+                        const status = document.getElementById('status');
+                        status.className = 'status info';
+                        status.textContent = `提示: 推荐在(${bestMove.row + 1}, ${bestMove.col + 1})落子，` +
+                            `概率${(bestMove.probability * 100).toFixed(1)}%，评估值${bestMove.value.toFixed(3)}`;
+                    }
+
+                } catch (error) {
+                    console.error('获取提示失败:', error);
+                    document.getElementById('status').className = 'status error';
+                    document.getElementById('status').textContent = `获取提示失败: ${error.message}`;
+
+                } finally {
+                    this.isThinking = false;
+                    button.disabled = false;
+                    button.textContent = '获取提示';
+                    progress.classList.remove('show');
+                }
+            }
+
+            renderBoard() {
+                const piecesContainer = document.getElementById('pieces');
+                piecesContainer.innerHTML = '';
+
+                for (const [move, player] of Object.entries(this.board.states)) {
+                    const [row, col] = this.board.moveToLocation(parseInt(move));
+
+                    const piece = document.createElement('div');
+                    piece.className = `piece ${player === 1 ? 'black' : 'white'}`;
+
+                    if (parseInt(move) === this.board.lastMove) {
+                        piece.classList.add('last-move');
+                    }
+
+                    piece.style.left = `${(col / (this.boardSize - 1)) * 100}%`;
+                    piece.style.top = `${(row / (this.boardSize - 1)) * 100}%`;
+
+                    piecesContainer.appendChild(piece);
+                }
+            }
+
+            updateGameInfo() {
+                document.getElementById('currentPlayer').textContent =
+                    this.board.currentPlayer === 1 ? '⚫ Player 1' : '⚪ Player 2';
+                document.getElementById('moveCount').textContent =
+                    Object.keys(this.board.states).length;
+
+                const historyContainer = document.getElementById('moveHistory');
+                const moves = Object.entries(this.board.states)
+                    .map(([move, player]) => {
+                        const [row, col] = this.board.moveToLocation(parseInt(move));
+                        return { move: parseInt(move), player, row, col };
+                    })
+                    .sort((a, b) => a.move - b.move);
+
+                if (moves.length === 0) {
+                    historyContainer.textContent = '暂无走棋记录';
+                } else {
+                    historyContainer.innerHTML = moves
+                        .slice(-10)
+                        .map((moveInfo, index) => {
+                            const playerSymbol = moveInfo.player === 1 ? '⚫' : '⚪';
+                            const className = moveInfo.player === 1 ? 'black' : 'white';
+                            return `<div class="move-item ${className}">
+                                ${moves.length - 9 + index}. ${playerSymbol} (${moveInfo.row + 1}, ${moveInfo.col + 1})
+                            </div>`;
+                        })
+                        .join('');
+                }
+            }
+
+            showGameResult() {
+                const status = document.getElementById('status');
+                if (this.winner && this.winner !== -1) {
+                    const winnerName = this.winner === 1 ? 'Player 1 (黑棋)' : 'Player 2 (白棋)';
+                    status.className = 'status success';
+                    status.textContent = `游戏结束！${winnerName}获胜！`;
+                } else {
+                    status.className = 'status info';
+                    status.textContent = '游戏结束，平局！';
+                }
+            }
+
+            newGame() {
+                this.board.initBoard();
+                this.gameOver = false;
+                this.winner = null;
+                this.isThinking = false;
+
+                // 重置AlphaZero玩家的树
+                if (this.aiPlayer && this.aiPlayer.alphaZeroPlayer) {
+                    this.aiPlayer.alphaZeroPlayer.resetPlayer();
+                }
+
+                this.renderBoard();
+                this.updateGameInfo();
+
+                document.getElementById('status').className = 'status info';
+                document.getElementById('status').textContent = '新游戏开始！Player 1 (黑棋) 先手。';
+                document.getElementById('aiEvaluation').textContent = '--';
+                document.getElementById('bestProbability').textContent = '--';
+                document.getElementById('visitCount').textContent = '--';
+                document.getElementById('undoBtn').disabled = false;
+            }
+
+            undoMove() {
+                if (Object.keys(this.board.states).length === 0 || this.isThinking) return;
+
+                // 获取最后一步
+                const moves = Object.keys(this.board.states).map(Number).sort((a, b) => b - a);
+                const lastMove = moves[0];
+
+                // 撤销移动
+                const lastPlayer = this.board.states[lastMove];
+                delete this.board.states[lastMove];
+                this.board.availables.push(lastMove);
+                this.board.availables.sort((a, b) => a - b);
+
+                // 恢复玩家
+                this.board.currentPlayer = lastPlayer;
+
+                // 更新最后移动
+                if (moves.length > 1) {
+                    this.board.lastMove = moves[1];
+                } else {
+                    this.board.lastMove = -1;
+                }
+
+                // 更新序列
+                if (this.board.statesSequence.length > 0) {
+                    this.board.statesSequence.shift();
+                    this.board.statesSequence.push([-1, -1]);
+                }
+
+                this.gameOver = false;
+                this.winner = null;
+
+                // 重置AlphaZero玩家的树
+                if (this.aiPlayer && this.aiPlayer.alphaZeroPlayer) {
+                    this.aiPlayer.alphaZeroPlayer.resetPlayer();
+                }
+
+                this.renderBoard();
+                this.updateGameInfo();
+
+                document.getElementById('status').className = 'status info';
+                document.getElementById('status').textContent = '已撤销上一步走棋。';
+            }
+        }
+
+        // 初始化游戏
+        window.addEventListener('DOMContentLoaded', () => {
+            const boardSize = 11;
+            window.game = new GomokuGame(boardSize);
+
+            // 初始化模式显示
+            window.game.updateModeDisplay();
+        });
+    </script>
+</body>
+</html>
