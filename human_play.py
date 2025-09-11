@@ -50,8 +50,8 @@ def run(start_player=0,is_shown=1):
     # you can set
     # human vs AI or AI vs AI
     n = 5
-    width, height = 11, 11
-    model_file = 'best_policy.pth'
+    width, height = 15, 15
+    model_file = 'best_policy19.pth'
     p = os.getcwd()
     model_file = path.join(p,model_file)
 

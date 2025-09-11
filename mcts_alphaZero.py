@@ -424,7 +424,7 @@ class AlphaZeroPlayer:
 
                 # 打印MCTS统计
                 stats = self.mcts.get_tree_stats()
-                print(f'MCTS统计: 根节点访问{stats["root_visits"]}次, Q值{stats["root_Q"]:.3f}')
+                print(f'MCTS统计: 根节点访问{stats["root_visits"]}次, Q值{float(stats["root_Q"]):.3f}')
 
             except Exception as e:
                 logger.warning(f"打印统计信息时出错: {e}")
