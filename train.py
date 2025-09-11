@@ -112,7 +112,7 @@ class AlphaZeroTrainer:
                     board_width=self.board_width,
                     board_height=self.board_height,
                     num_blocks=self.resnet_blocks,
-                    use_cuda=(self.device.type == 'cuda')
+                    use_cuda=(self.device.type == 'cuda'),
                 )
 
             # 设置优化器
@@ -501,8 +501,8 @@ def main():
 
     # 配置参数
     config = {
-        'board_width': 11,
-        'board_height': 11,
+        'board_width': 15,
+        'board_height': 15,
         'n_in_row': 5,
         'init_model_path': None,  # 或者指定预训练模型路径
         'use_gpu': True
@@ -511,7 +511,18 @@ def main():
     try:
         # 创建训练器
         trainer = AlphaZeroTrainer(**config)
+        # 示例：加载检查点（如果存在）
+        checkpoint_paths = [
+            'checkpoints/best_model.pth',
+            'model/best_policy.pth',
+            'tmp/current_policy.pth'
+        ]
 
+        for checkpoint_path in checkpoint_paths:
+            if os.path.exists(checkpoint_path):
+                logger.info(f"发现检查点文件: {checkpoint_path}")
+                if trainer.load_checkpoint(checkpoint_path):
+                    break
         # 开始训练
         trainer.run()
 

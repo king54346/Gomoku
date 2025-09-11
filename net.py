@@ -26,7 +26,7 @@ class ResidualBlock(nn.Module):
 
 
 class PolicyValueNet(nn.Module):
-    def __init__(self, board_width, board_height, num_blocks=5, use_cuda=True):
+    def __init__(self, board_width, board_height, num_blocks=5, use_cuda=True,device=None):
         super(PolicyValueNet, self).__init__()
 
         self.board_width = board_width
@@ -40,6 +40,8 @@ class PolicyValueNet(nn.Module):
         else:
             self.device = torch.device('cpu')
 
+        if device is not None:
+            self.device = device
         # 公共网络层
         self.conv_input = nn.Conv2d(self.planes_num, 64, kernel_size=1, padding=0)
 
@@ -205,14 +207,15 @@ class PolicyValueNet(nn.Module):
         print(f"模型已从 {model_path} 加载")
 
     @classmethod
-    def load_from_checkpoint(cls, model_path, use_cuda=True):
+    def load_from_checkpoint(cls, model_path, use_cuda=True,device=None):
         """从检查点加载模型"""
         checkpoint = torch.load(model_path, map_location='cpu')
         model = cls(
             board_width=checkpoint['board_width'],
             board_height=checkpoint['board_height'],
             num_blocks=checkpoint['num_blocks'],
-            use_cuda=use_cuda
+            use_cuda=use_cuda,
+            device=device
         )
         model.load_state_dict(checkpoint['model_state_dict'])
         return model
